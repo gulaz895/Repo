@@ -1,0 +1,143 @@
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local hum = char:WaitForChild("Humanoid")
+local hrp = char:WaitForChild("HumanoidRootPart")
+local cam = workspace.CurrentCamera
+local rs = game:GetService("RunService")
+
+-- GUI
+local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+
+-- รูปเนินจาซ้ายบน
+local hillBtn = Instance.new("ImageButton", gui)
+hillBtn.Size = UDim2.new(0, 50, 0, 50)
+hillBtn.Position = UDim2.new(0, 10, 0, 10)
+hillBtn.BackgroundTransparency = 1
+hillBtn.Image = "rbxassetid://1234567890" -- แทนด้วย Asset ID ของเนินจา
+
+-- เมนู Aimbot
+local menu = Instance.new("Frame", gui)
+menu.Size = UDim2.new(0, 150, 0, 100)
+menu.Position = UDim2.new(0, 70, 0, 10)
+menu.BackgroundColor3 = Color3.fromRGB(30,30,30)
+menu.Visible = false
+
+-- ปุ่มเปิด Aimbot
+local aimbotBtn = Instance.new("TextButton", menu)
+aimbotBtn.Size = UDim2.new(0, 130, 0, 40)
+aimbotBtn.Position = UDim2.new(0,10,0,10)
+aimbotBtn.Text = "Enable Aimbot"
+local aimbotOn = false
+
+-- วงกลมกลางจอ
+local circle
+local function createCircle()
+	if not circle then
+		circle = Instance.new("Frame", gui)
+		circle.Size = UDim2.new(0,40,0,40)
+		circle.AnchorPoint = Vector2.new(0.5,0.5) -- ตั้ง AnchorPoint ก่อน
+		circle.Position = UDim2.new(0.5,0,0.5,0) -- ตรงกลางหน้าจอ
+		circle.BackgroundTransparency = 1
+
+		local corner = Instance.new("UICorner", circle)
+		corner.CornerRadius = UDim.new(0.5,0)
+
+		local border = Instance.new("UIStroke", circle)
+		border.Thickness = 2
+		spawn(function()
+			while circle do
+				border.Color = Color3.fromHSV(tick()%5/5,1,1)
+				wait(0.03)
+			end
+		end)
+	end
+end
+
+-- เปิด/ปิดเมนูด้วยรูปเนินจา
+hillBtn.MouseButton1Click:Connect(function()
+	menu.Visible = not menu.Visible
+end)
+
+-- เปิด/ปิด Aimbot
+aimbotBtn.MouseButton1Click:Connect(function()
+	if menu.Visible then
+		aimbotOn = not aimbotOn
+		aimbotBtn.Text = aimbotOn and "Aimbot: ON" or "Aimbot: OFF"
+		if aimbotOn then
+			createCircle()
+		else
+			if circle then circle:Destroy(); circle = nil end
+		end
+	end
+end)
+
+-- ระบบเลือด + NoClip + หมุนตัว + ค้างไม่ตกโลก
+local origWS, origJP = hum.WalkSpeed, hum.JumpPower
+local lastPos = nil
+local noclipOn = false
+local rotating = false
+
+hum.HealthChanged:Connect(function(hp)
+	if hp <= 30 then
+		if not lastPos then lastPos = hrp.Position end
+		hrp.Position = lastPos - Vector3.new(0,40,0)
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		noclipOn = true
+		rotating = true
+		hrp.AssemblyLinearVelocity = Vector3.new(0,0,0)
+		hrp.Anchored = true
+	elseif hp >= 31 and lastPos then
+		hrp.Anchored = false
+		hrp.Position = lastPos
+		lastPos = nil
+		hum.WalkSpeed = origWS
+		hum.JumpPower = origJP
+		noclipOn = false
+		rotating = false
+	end
+end)
+
+-- หาเป้าหมาย 1–60 studs
+local function getTarget()
+	local closest, shortestDist = nil, math.huge
+	for _, v in pairs(workspace:GetChildren()) do
+		if v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") and v.Name ~= player.Name then
+			local dist = (v.HumanoidRootPart.Position - hrp.Position).Magnitude
+			if dist >=1 and dist <= 60 then
+				local ray = Ray.new(hrp.Position, v.HumanoidRootPart.Position - hrp.Position)
+				local hit = workspace:FindPartOnRayWithIgnoreList(ray, {player.Character})
+				if hit and hit:IsDescendantOf(v) and dist < shortestDist then
+					shortestDist = dist
+					closest = v
+				end
+			end
+		end
+	end
+	return closest
+end
+
+-- NoClip เฉพาะเวลาหยุดค้าง
+local function noclip()
+	if noclipOn then
+		for _, part in pairs(char:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+			end
+		end
+	end
+end
+
+-- RenderStepped
+rs.RenderStepped:Connect(function()
+	if aimbotOn then
+		noclip()
+		local target = getTarget()
+		if target then
+			cam.CFrame = CFrame.new(cam.CFrame.Position, target.HumanoidRootPart.Position)
+		end
+	end
+	if rotating then
+		hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(5), 0)
+	end
+end)
